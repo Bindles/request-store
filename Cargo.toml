@@ -1,0 +1,28 @@
+[package]
+name = "request-store"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+authors = ["Bindles"]
+description = "Request-scoped key-value storage shaped like the request_store gem, built on tokio task-locals, with an optional axum middleware."
+repository = "https://github.com/Bindles/request-store"
+homepage = "https://bindles-rust-ports-7k5h3q.freebuff.site/docs/request-store"
+readme = "README.md"
+keywords = ["rustports", "rust", "rails"]
+categories = ["development-tools"]
+
+[dependencies]
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+serde_json = { version = "1" }
+axum = { version = "0.8", optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+tower = { version = "0.5", features = ["util"] }
+http-body-util = { version = "0.1" }
+http = { version = "1" }
+
+[features]
+default = []
+axum = ["dep:axum"]
