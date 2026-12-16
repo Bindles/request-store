@@ -68,6 +68,32 @@ Outside a `scope`, every function is a safe no-op: `set`/`clear`/`contains`/
 `is_active` return `false`, and `get`/`get_str`/`remove`/`snapshot` return
 `None`.
 
+## Values and lifecycle
+
+```rust
+#[tokio::main]
+async fn main() {
+    request_store::scope(async {
+        request_store::set("count", 2);
+        request_store::set("user", "ada");
+        assert_eq!(request_store::get_str("user").as_deref(), Some("ada"));
+        assert_eq!(request_store::get_str("count"), None); // not a string
+        assert_eq!(request_store::remove("count"), Some(serde_json::json!(2)));
+        assert!(!request_store::contains("count"));
+        request_store::set("other", true);
+        let snapshot = request_store::snapshot().unwrap();
+        assert_eq!(snapshot.len(), 2);
+        assert!(request_store::clear());
+        assert!(request_store::snapshot().unwrap().is_empty());
+    })
+    .await;
+}
+```
+
+A nested `scope` starts empty and restores the outer values when it ends. Each
+concurrent future has its own store, while values are dropped when the scope
+future finishes.
+
 ## axum middleware
 
 Enable the `axum` feature:
@@ -98,10 +124,12 @@ For each request the middleware starts a fresh scope, stores:
 - `request_id` — the trimmed `x-request-id` request header, when that header is
   present and valid UTF-8.
 
-It then runs the handler inside the scope. If `request_id` is in the store
-after the handler returns, it is written to the `x-request-id` response header.
-Handlers can read and change the same store with `get`, `set`, `remove`,
-`clear`, and `snapshot`.
+It then runs the handler inside the scope. After the handler returns, if
+`request_id` is still stored as a JSON string and forms a valid header value,
+it is written to the `x-request-id` response header. A missing, non-string or
+invalid value is not written, and an existing response header set by the
+handler is left untouched. Handlers can read and change the same store with
+`get`, `set`, `remove`, `clear`, and `snapshot`.
 
 ## Behaviour notes and divergences
 
@@ -112,10 +140,14 @@ Handlers can read and change the same store with `get`, `set`, `remove`,
 - **Empty header is trimmed to `""`.** An `x-request-id` of only whitespace is
   valid UTF-8, so it is stored as `""` and echoed as an empty header, following
   the "store the trimmed header" rule literally.
-- **Response header overwrite.** When `request_id` is stored, the middleware
-  inserts `x-request-id` on the response, replacing any value the handler set.
-- **Invalid header bytes are ignored.** A non-UTF-8 `x-request-id` does not set
-  `request_id`; the request still runs normally.
+- **Response header overwrite.** When `request_id` is stored as a string and
+  is a valid header value, the middleware inserts `x-request-id` on the
+  response, replacing any value the handler set. Removing `request_id`,
+  replacing it with a non-string, or storing control characters/invalid bytes
+  means no header is written and any handler-set header stays as-is.
+- **Invalid header bytes are ignored.** A non-UTF-8 `x-request-id` request
+  header does not set `request_id`; the request still runs normally. A
+  whitespace-only header is trimmed to `""` and echoed as an empty header.
 
 ## Limits
 
@@ -140,8 +172,9 @@ cargo test --all-features
 Covers scope lifecycle, outside-scope no-ops, replacement and JSON value types,
 snapshots, nested scopes (shadow and restore), isolation of concurrent scopes,
 spawned-task non-inheritance, and the axum middleware (with and without
-`x-request-id`, trimming, header echo, invalid UTF-8, concurrency, fresh store
-per request).
+`x-request-id`, trimming, header echo, invalid UTF-8, non-string/invalid or
+removed handler values, replacing or preserving response headers, concurrency,
+fresh store per request and finished responses).
 
 ## License
 

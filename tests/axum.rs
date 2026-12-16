@@ -194,3 +194,85 @@ async fn response_finished_by_handler_still_gets_echo_header() {
     );
     assert_eq!(body_string(response).await, "made");
 }
+
+#[tokio::test]
+async fn request_id_must_be_a_valid_string_to_be_echoed() {
+    async fn non_string() -> &'static str {
+        assert!(request_store::set("request_id", 42));
+        "non-string"
+    }
+
+    async fn invalid() -> &'static str {
+        assert!(request_store::set("request_id", "bad\nheader"));
+        "invalid"
+    }
+
+    async fn replaced() -> &'static str {
+        assert!(request_store::set("request_id", "handler-id"));
+        "replaced"
+    }
+
+    async fn own_header() -> axum::response::Response {
+        use axum::response::IntoResponse;
+        request_store::remove("request_id");
+        let mut response = "own".into_response();
+        response.headers_mut().insert(
+            axum::http::HeaderName::from_static("x-request-id"),
+            HeaderValue::from_static("handler-header"),
+        );
+        response
+    }
+
+    let app: Router = Router::new()
+        .route("/non-string", get(non_string))
+        .route("/invalid", get(invalid))
+        .route("/replaced", get(replaced))
+        .route("/own", get(own_header))
+        .layer(middleware::from_fn(request_store::middleware));
+
+    for path in ["/non-string", "/invalid"] {
+        let request = Request::builder()
+            .uri(path)
+            .header("x-request-id", "incoming")
+            .body(Body::empty())
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(response.headers().get("x-request-id").is_none(), "{path}");
+        let _ = body_string(response).await;
+    }
+
+    let request = Request::builder()
+        .uri("/replaced")
+        .header("x-request-id", "incoming")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(
+        response
+            .headers()
+            .get("x-request-id")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "handler-id"
+    );
+    assert_eq!(body_string(response).await, "replaced");
+
+    let request = Request::builder()
+        .uri("/own")
+        .header("x-request-id", "incoming")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(
+        response
+            .headers()
+            .get("x-request-id")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "handler-header"
+    );
+    assert_eq!(body_string(response).await, "own");
+}

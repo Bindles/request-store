@@ -46,10 +46,11 @@
 //! # axum middleware
 //!
 //! With the `axum` feature, [`middleware`] wraps each request in a fresh scope,
-//! stores `method`, `path` and (when present and valid UTF-8) the trimmed
-//! `x-request-id` header as `request_id`, and echoes `request_id` back as the
-//! `x-request-id` response header (requires the `axum` feature; a compiled
-//! example is on [`middleware`]):
+//! and stores `method`, `path` and (when present and valid UTF-8) the trimmed
+//! `x-request-id` header as `request_id`. After the handler returns, a
+//! `request_id` that is still a JSON string and a valid header value is written
+//! to the `x-request-id` response header; a missing, non-string or invalid
+//! value is not written (a compiled example is on [`middleware`]):
 //!
 //! ```rust,ignore
 //! use axum::{middleware, routing::get, Router};
@@ -198,9 +199,11 @@ pub fn snapshot() -> Option<BTreeMap<String, Value>> {
 /// - `request_id`: the trimmed `x-request-id` request header, only when the
 ///   header is present and valid UTF-8.
 ///
-/// After the handler returns, a stored `request_id` is written to the
-/// `x-request-id` response header. Handlers can read and change the same store
-/// with [`get`], [`set`] and the other functions in this crate.
+/// After the handler returns, a stored `request_id` that is a JSON string and
+/// a valid header value is written to the `x-request-id` response header. A
+/// missing, non-string or invalid value is not written, and any header already
+/// on the response is left unchanged. Handlers can read and change the same
+/// store with [`get`], [`set`] and the other functions in this crate.
 ///
 /// ```rust,no_run
 /// use axum::{middleware, routing::get, Router};
