@@ -26,8 +26,6 @@ Not on crates.io yet. Use a git dependency:
 request-store = { git = "https://github.com/Bindles/request-store" }
 ```
 
-Core crate (runs inside a Tokio runtime):
-
 Enable `features = ["axum"]` to add the middleware below.
 
 Default dependencies: `tokio`, `serde_json`.
